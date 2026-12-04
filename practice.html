@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Oído Practice Speaker</title>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0f3b2e;--panel:#145240;--ink:#f4fbf7;--mute:#a9cfc0;--them:#7ff0c2;--me:#ffc857}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 32px max(16px,env(safe-area-inset-left));max-width:760px;margin:0 auto}
+h1{font-size:30px;line-height:1.05;letter-spacing:-.02em;margin:8px 0 8px;font-weight:800}
+.intro{color:var(--mute);margin:0 0 20px}
+.card{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center;background:var(--panel);border-radius:14px;padding:14px;margin-bottom:10px}
+.card button{width:56px;height:56px;border-radius:50%;border:0;background:var(--them);color:#06261c;font-size:22px;cursor:pointer}
+.card.playing{outline:3px solid var(--them)}
+.es{font-size:20px;font-weight:800}
+.en{color:var(--mute)}
+.reply{color:var(--me);font-size:14px}
+label{display:flex;gap:12px;align-items:center;margin-bottom:16px}
+select{font:inherit;padding:6px;border-radius:8px}
+</style>
+</head>
+<body>
+<h1>Practice speaker</h1>
+<p class="intro">Open this on a laptop or second phone and put it near the phone running Oído. Tap a phrase to play it out loud in Spanish, as if someone were talking to you. Check that you hear the English below in your earbuds, then try the suggested reply.</p>
+<label>Accent <select id="dialect"><option value="es-MX">Mexico</option><option value="es-US">US Spanish</option><option value="es-CO">Colombia</option><option value="es-AR">Argentina</option></select></label>
+<div id="list"></div>
+<script>
+{
+const P=[
+ ["Hola, ¿cómo estás?","Hi, how are you?","I'm good, thanks. And you?"],
+ ["¿De dónde eres?","Where are you from?","I'm from the United States."],
+ ["¿Quieres algo de tomar?","Do you want something to drink?","Yes, a water please."],
+ ["¿Pagas en efectivo o con tarjeta?","Are you paying cash or card?","With a card, please."],
+ ["¿Cuánto tiempo te vas a quedar?","How long are you going to stay?","About one week."],
+ ["Disculpa, ¿te puedo ayudar en algo?","Excuse me, can I help you with something?","Yes, where is the train station?"],
+ ["La estación está a dos cuadras, a la derecha.","The station is two blocks away, on the right.","Thank you very much."],
+ ["¿Qué te gustaría hacer este fin de semana?","What would you like to do this weekend?","I'd like to go to the beach."],
+ ["Está muy padre este lugar, ¿no?","This place is really cool, right?","Yes, I love it."],
+ ["Mucho gusto. ¡Que te vaya bien!","Nice to meet you. Take care!","Nice to meet you too."]
+];
+const list=document.getElementById('list');
+P.forEach((p,i)=>{
+  const c=document.createElement('div'); c.className='card';
+  const b=document.createElement('button'); b.textContent='▶'; b.setAttribute('aria-label','Play phrase '+(i+1));
+  const t=document.createElement('div');
+  const es=document.createElement('div'); es.className='es'; es.lang='es'; es.textContent=p[0];
+  const en=document.createElement('div'); en.className='en'; en.textContent='You should hear: "'+p[1]+'"';
+  const r=document.createElement('div'); r.className='reply'; r.textContent='Then try saying: "'+p[2]+'"';
+  t.append(es,en,r); c.append(b,t); list.append(c);
+  b.onclick=()=>{
+    speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(p[0]); const lang=document.getElementById('dialect').value; u.lang=lang; u.rate=0.95;
+    const vs=speechSynthesis.getVoices(); const v=vs.find(v=>v.lang.replace('_','-')===lang)||vs.find(v=>v.lang.startsWith('es')); if(v) u.voice=v;
+    document.querySelectorAll('.card').forEach(x=>x.classList.remove('playing')); c.classList.add('playing');
+    u.onend=()=>c.classList.remove('playing');
+    speechSynthesis.speak(u);
+  };
+});
+speechSynthesis.getVoices();
+}
+</script>
+</body>
+</html>

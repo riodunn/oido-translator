@@ -65,6 +65,7 @@ select{padding:6px;border-radius:8px}
   <button id="repeatBtn" disabled>Repeat</button>
   <button id="skipBtn" disabled>Skip</button>
 </div>
+<div class="row"><button id="practiceBtn" disabled>Practice: play a Spanish phrase</button></div>
 
 <div class="log" id="log"></div>
 
@@ -86,6 +87,7 @@ select{padding:6px;border-radius:8px}
 <ul class="help">
   <li>Keep this page open with the screen on. The app keeps the screen awake while it runs.</li>
   <li>When it asks "Your reply?", say your answer in English. Say "skip" to pass, or "repeat" to hear their words again.</li>
+  <li>No Spanish speaker around? Tap Start, then Practice. It plays a Spanish phrase and runs the full conversation as if someone said it.</li>
   <li>It then says the Spanish line in your ear, slowly, and shows it large so you can show the screen if needed.</li>
 </ul>
 
@@ -94,6 +96,8 @@ select{padding:6px;border-radius:8px}
 const $ = id => document.getElementById(id);
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const cfg = () => ({dialect:$('dialect').value, reply:$('reply').value==='1', prompt:$('prompt').value, rate:+$('rate').value, reps:+$('reps').value});
+const PRACTICE=["Hola, ¿cómo estás?","¿De dónde eres?","¿Quieres algo de tomar?","La cuenta, ¿la pagas en efectivo o con tarjeta?","¿Cuánto tiempo te vas a quedar en la ciudad?","Disculpa, ¿me puedes ayudar a encontrar la estación?","¿Qué te gustaría hacer este fin de semana?","Está muy padre, ¿no? Me encanta este lugar."];
+let practiceIdx=0, inject=null, practicing=false;
 let running=false, rec=null, wake=null, lastEn='', lastEs='', skipFlag=false, firstPrompt=true;
 
 // remember settings on this phone
@@ -154,6 +158,8 @@ function listen(lang, timeoutMs){
     const cap = timeoutMs ? setTimeout(()=>{ if(!heard) finish(''); }, timeoutMs) : null;
     const begin=()=>{
       if(done) return; if(!running||skipFlag){ finish(''); return; }
+      if(inject!==null){ const t=inject; inject=null; finish(t); return; }
+      if(practicing){ setTimeout(begin,200); return; }
       const r=new SR(); rec=r; r.lang=lang; r.continuous=true; r.interimResults=true; r.maxAlternatives=1;
       r.onresult=e=>{
         heard=true; interim='';
@@ -174,7 +180,8 @@ async function loop(){
   while(running){
     const c=cfg(); skipFlag=false;
     setPhase('them','Listening','Waiting for Spanish…');
-    const es=await listen(c.dialect, 0); if(!running) break; if(!es) continue;
+    $('practiceBtn').disabled=false;
+    const es=await listen(c.dialect, 0); $('practiceBtn').disabled=true; if(!running) break; if(!es) continue;
     setPhase('work','Translating','');
     let en; try{ en=await translate(es,'es','en'); }catch(e){ setPhase('err','No connection','Translation failed'); await say('Translation failed.','en-US'); continue; }
     lastEn=en; addLog('them',es,en); $('repeatBtn').disabled=false;
@@ -219,6 +226,15 @@ $('startBtn').onclick=()=>{
   loop();
 };
 $('repeatBtn').onclick=async()=>{ if(!lastEn) return; const was=running; running=true; await say(lastEn,'en-US'); if(lastEs) await say(lastEs,cfg().dialect,cfg().rate); running=was; };
+// Practice: speak a Spanish phrase, then feed it in as if the mic heard it
+$('practiceBtn').onclick=async()=>{
+  if(!running||$('ring').dataset.p!=='them') return;
+  const t=PRACTICE[practiceIdx++%PRACTICE.length];
+  practicing=true; $('practiceBtn').disabled=true; try{rec&&rec.abort()}catch(e){}
+  setPhase('them','Practice phrase','Playing Spanish…');
+  await say(t,cfg().dialect,0.95);
+  inject=t; practicing=false;
+};
 $('skipBtn').onclick=()=>{ skipFlag=true; try{rec&&rec.abort()}catch(e){} };
 speechSynthesis.onvoiceschanged=()=>{};
 }
