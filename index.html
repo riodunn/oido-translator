@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f3b2e">
+<title>Oído Translator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday tool, used mid-conversation
+   IDEA a hearing-aid / earpiece status light: one big ring that says what's happening
+   PICTURE the phase ring, then the latest "say this" line in huge Spanish
+   COLOUR deep green ground, white ink, mint for "them", amber for "you"
+   TYPE Hanken Grotesk 800 + 400
+   LAYOUT phone first: ring, big line, log, settings folded below */
+:root{--bg:#0f3b2e;--panel:#145240;--ink:#f4fbf7;--mute:#a9cfc0;--them:#7ff0c2;--me:#ffc857;--err:#ff8a7a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));max-width:720px;margin:0 auto}
+h1{font-size:28px;line-height:1.05;letter-spacing:-.02em;margin:4px 0 16px;font-weight:800}
+.ring{display:grid;place-items:center;text-align:center;width:min(70vw,260px);aspect-ratio:1;margin:8px auto 18px;border-radius:50%;border:10px solid var(--panel);transition:border-color .3s}
+.ring b{display:block;font-size:24px;line-height:1.1}
+.ring span{color:var(--mute);font-size:14px}
+.ring[data-p=them]{border-color:var(--them)}
+.ring[data-p=me]{border-color:var(--me)}
+.ring[data-p=work]{border-color:#fff}
+.ring[data-p=err]{border-color:var(--err)}
+@media (prefers-reduced-motion:no-preference){.ring[data-p=them],.ring[data-p=me]{animation:pulse 1.6s ease-in-out infinite}}
+@keyframes pulse{50%{transform:scale(1.03)}}
+.live{min-height:1.5em;text-align:center;color:var(--mute);margin-bottom:12px}
+.big{background:var(--panel);border-radius:16px;padding:16px;margin-bottom:16px}
+.big small{color:var(--mute);display:block}
+.big p{margin:4px 0 0;font-size:clamp(26px,7vw,40px);line-height:1.15;font-weight:800;color:var(--me)}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+button{font:inherit;font-weight:600;min-height:52px;padding:0 20px;border-radius:12px;border:0;background:var(--panel);color:var(--ink);flex:1}
+button.go{background:var(--them);color:#06261c;font-size:18px}
+button.stop{background:var(--err);color:#2a0905}
+button:active{transform:scale(.98)}
+.log{display:grid;gap:10px;margin-bottom:20px}
+.msg{padding:10px 14px;border-radius:12px;background:var(--panel);border-left:4px solid var(--them)}
+.msg.me{border-left-color:var(--me)}
+.msg .o{color:var(--mute);font-size:14px}
+.msg .t{font-size:18px;font-weight:600}
+details{background:var(--panel);border-radius:12px;padding:12px 16px}
+summary{font-weight:600;cursor:pointer}
+label{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px}
+select,input[type=range]{font:inherit;font-size:16px;max-width:60%}
+select{padding:6px;border-radius:8px}
+.help{color:var(--mute);font-size:14px;margin-top:20px}
+.help li{margin-bottom:6px}
+</style>
+</head>
+<body>
+<h1>Oído: hands-free Spanish</h1>
+
+<div class="ring" id="ring" data-p="idle"><div><b id="phase">Ready</b><span id="sub">Put your earbuds in, then tap Start</span></div></div>
+<div class="live" id="live"></div>
+
+<div class="big" id="sayBox" hidden><small>Say this</small><p id="sayText" lang="es"></p></div>
+
+<div class="row">
+  <button class="go" id="startBtn">Start listening</button>
+  <button id="repeatBtn" disabled>Repeat</button>
+  <button id="skipBtn" disabled>Skip</button>
+</div>
+
+<div class="log" id="log"></div>
+
+<details>
+  <summary>Settings</summary>
+  <label>Their accent
+    <select id="dialect">
+      <option value="es-MX">Mexico</option><option value="es-US">US Spanish</option><option value="es-CO">Colombia</option>
+      <option value="es-AR">Argentina</option><option value="es-PE">Peru</option><option value="es-CL">Chile</option>
+      <option value="es-GT">Guatemala</option><option value="es-PR">Puerto Rico</option><option value="es-DO">Dominican Rep.</option>
+      <option value="es-VE">Venezuela</option><option value="es-ES">Spain</option>
+    </select></label>
+  <label>Ask for my reply <select id="reply"><option value="1">Every time</option><option value="0">Never (just translate)</option></select></label>
+  <label>Reply prompt <select id="prompt"><option value="voice">Say "Your reply?"</option><option value="chime">Short chime</option></select></label>
+  <label>Spanish speed <input type="range" id="rate" min="0.6" max="1.1" step="0.05" value="0.8"></label>
+  <label>Repeat Spanish line <select id="reps"><option value="1">Once</option><option value="2" selected>Twice</option></select></label>
+</details>
+
+<ul class="help">
+  <li>Keep this page open with the screen on. The app keeps the screen awake while it runs.</li>
+  <li>When it asks "Your reply?", say your answer in English. Say "skip" to pass, or "repeat" to hear their words again.</li>
+  <li>It then says the Spanish line in your ear, slowly, and shows it large so you can show the screen if needed.</li>
+</ul>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const cfg = () => ({dialect:$('dialect').value, reply:$('reply').value==='1', prompt:$('prompt').value, rate:+$('rate').value, reps:+$('reps').value});
+let running=false, rec=null, wake=null, lastEn='', lastEs='', skipFlag=false, firstPrompt=true;
+
+// remember settings on this phone
+for (const id of ['dialect','reply','prompt','rate','reps']) {
+  try { const v=localStorage.getItem('oido-'+id); if(v!==null) $(id).value=v; } catch(e){}
+  $(id).addEventListener('change',()=>{ try{localStorage.setItem('oido-'+id,$(id).value)}catch(e){} });
+}
+
+function setPhase(p, title, sub){ $('ring').dataset.p=p; $('phase').textContent=title; $('sub').textContent=sub||''; }
+function addLog(who, orig, trans){
+  const d=document.createElement('div'); d.className='msg'+(who==='me'?' me':'');
+  const o=document.createElement('div'); o.className='o'; o.textContent=(who==='me'?'You: ':'They: ')+orig;
+  const t=document.createElement('div'); t.className='t'; t.textContent=trans;
+  d.append(o,t); $('log').prepend(d);
+}
+
+// ---------- translation ----------
+async function translate(text, sl, tl){
+  try {
+    const r=await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&sl='+sl+'&tl='+tl+'&q='+encodeURIComponent(text));
+    const j=await r.json(); const out=j[0].map(x=>x[0]).join('').trim(); if(out) return out;
+  } catch(e){}
+  const r=await fetch('https://api.mymemory.translated.net/get?langpair='+sl+'|'+tl+'&q='+encodeURIComponent(text));
+  const j=await r.json(); return j.responseData.translatedText;
+}
+
+// ---------- speech out ----------
+function pickVoice(lang){
+  const vs=speechSynthesis.getVoices(), base=lang.slice(0,2);
+  return vs.find(v=>v.lang.replace('_','-')===lang) || vs.find(v=>/es-(US|419|MX)/.test(v.lang.replace('_','-')) && base==='es') || vs.find(v=>v.lang.startsWith(base));
+}
+function say(text, lang, rate=1){
+  return new Promise(res=>{
+    if(!running) return res();
+    const u=new SpeechSynthesisUtterance(text); u.lang=lang; u.rate=rate;
+    const v=pickVoice(lang); if(v) u.voice=v;
+    const t=setTimeout(res, 2000+text.length*150); // safety if onend never fires
+    u.onend=u.onerror=()=>{clearTimeout(t);res();};
+    speechSynthesis.speak(u);
+  });
+}
+let actx;
+function chime(){
+  try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+    const o=actx.createOscillator(), g=actx.createGain(); o.frequency.value=880; g.gain.setValueAtTime(.2,actx.currentTime); g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+.25);
+    o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime+.25);
+  }catch(e){}
+  return new Promise(r=>setTimeout(r,300));
+}
+
+// ---------- speech in ----------
+// Resolves with what was said once the speaker pauses; '' on timeout or skip.
+function listen(lang, timeoutMs){
+  return new Promise(resolve=>{
+    let finals='', interim='', silence=null, done=false, heard=false;
+    const startT=Date.now();
+    const finish=txt=>{ if(done) return; done=true; clearTimeout(silence); clearTimeout(cap); try{rec&&rec.abort()}catch(e){} rec=null; $('live').textContent=''; resolve(txt.trim()); };
+    const cap = timeoutMs ? setTimeout(()=>{ if(!heard) finish(''); }, timeoutMs) : null;
+    const begin=()=>{
+      if(done) return; if(!running||skipFlag){ finish(''); return; }
+      const r=new SR(); rec=r; r.lang=lang; r.continuous=true; r.interimResults=true; r.maxAlternatives=1;
+      r.onresult=e=>{
+        heard=true; interim='';
+        for(let i=e.resultIndex;i<e.results.length;i++){ const s=e.results[i][0].transcript; if(e.results[i].isFinal) finals+=' '+s; else interim+=s; }
+        $('live').textContent=(finals+' '+interim).trim();
+        clearTimeout(silence); silence=setTimeout(()=>finish(finals+' '+interim), 1400);
+      };
+      r.onerror=e=>{ if(e.error==='not-allowed'||e.error==='service-not-allowed'){ running=false; setPhase('err','Mic blocked','Allow microphone access for this page, then tap Start'); finish(''); } };
+      r.onend=()=>{ if(done) return; if((finals+interim).trim()) finish(finals+' '+interim); else setTimeout(begin,150); };
+      try{ r.start(); }catch(e){ setTimeout(begin,300); }
+    };
+    begin();
+  });
+}
+
+// ---------- the conversation loop ----------
+async function loop(){
+  while(running){
+    const c=cfg(); skipFlag=false;
+    setPhase('them','Listening','Waiting for Spanish…');
+    const es=await listen(c.dialect, 0); if(!running) break; if(!es) continue;
+    setPhase('work','Translating','');
+    let en; try{ en=await translate(es,'es','en'); }catch(e){ setPhase('err','No connection','Translation failed'); await say('Translation failed.','en-US'); continue; }
+    lastEn=en; addLog('them',es,en); $('repeatBtn').disabled=false;
+    setPhase('work','They said',en);
+    await say(en,'en-US',1.05);
+    if(!c.reply||!running) continue;
+
+    let mine='';
+    for(let tries=0; tries<3 && running; tries++){
+      if(c.prompt==='chime') await chime(); else await say(firstPrompt?'Your reply? Say skip to pass.':'Your reply?','en-US',1.1);
+      firstPrompt=false; $('skipBtn').disabled=false;
+      setPhase('me','Your turn','Speak your reply in English');
+      mine=await listen('en-US', 9000);
+      if(/^(repeat|say (that|it) again|what)\b/i.test(mine)){ await say(lastEn,'en-US',1); mine=''; continue; }
+      break;
+    }
+    $('skipBtn').disabled=true;
+    if(!running||!mine||/^(skip|pass|nothing|never ?mind|no reply)\b/i.test(mine)) continue;
+
+    setPhase('work','Translating','');
+    let out; try{ out=await translate(mine,'en','es'); }catch(e){ await say('Translation failed.','en-US'); continue; }
+    lastEs=out; addLog('me',mine,out);
+    $('sayText').textContent=out; $('sayBox').hidden=false;
+    setPhase('me','Say this',out);
+    await say('Say:','en-US',1.1);
+    for(let i=0;i<c.reps&&running;i++){ await say(out,c.dialect,c.rate); if(i<c.reps-1) await new Promise(r=>setTimeout(r,500)); }
+  }
+}
+
+async function keepAwake(){ try{ if(running&&navigator.wakeLock) wake=await navigator.wakeLock.request('screen'); }catch(e){} }
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') keepAwake(); });
+
+$('startBtn').onclick=()=>{
+  if(running){ running=false; try{rec&&rec.abort()}catch(e){} speechSynthesis.cancel(); try{wake&&wake.release()}catch(e){}
+    $('startBtn').textContent='Start listening'; $('startBtn').className='go'; setPhase('idle','Paused','Tap Start to listen again'); return; }
+  if(!SR){ setPhase('err','Not supported','Use Safari on iPhone or Chrome on Android'); return; }
+  // unlock audio + speech on the tap (needed on iPhone)
+  speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(' '),{volume:0}));
+  try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); actx.resume(); }catch(e){}
+  running=true; firstPrompt=true; keepAwake();
+  $('startBtn').textContent='Stop'; $('startBtn').className='stop';
+  loop();
+};
+$('repeatBtn').onclick=async()=>{ if(!lastEn) return; const was=running; running=true; await say(lastEn,'en-US'); if(lastEs) await say(lastEs,cfg().dialect,cfg().rate); running=was; };
+$('skipBtn').onclick=()=>{ skipFlag=true; try{rec&&rec.abort()}catch(e){} };
+speechSynthesis.onvoiceschanged=()=>{};
+}
+</script>
+</body>
+</html>
